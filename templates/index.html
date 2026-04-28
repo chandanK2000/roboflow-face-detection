@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Face Detection AI</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+    <!-- 🔥 LOADING OVERLAY -->
+    <div id="overlay">
+        <div class="spinner"></div>
+        <p>Analyzing image...</p>
+    </div>
+
+    <div class="container">
+        <h2>🧠 Face Detection AI</h2>
+
+        <input type="file" id="imageInput" accept="image/*"><br>
+
+        <button id="detectBtn" class="detect" onclick="uploadImage()">Detect Face</button>
+        <button class="clear" onclick="clearAll()">Clear</button>
+
+
+        <canvas id="canvas" width="400" height="300"></canvas>
+    </div>
+
+    <script>
+        let img = new Image();
+        let canvas = document.getElementById("canvas");
+        let ctx = canvas.getContext("2d");
+
+        let detectBtn = document.getElementById("detectBtn");
+
+        async function uploadImage() {
+            const fileInput = document.getElementById("imageInput");
+            const file = fileInput.files[0];
+
+            if (!file) {
+                alert("Please select an image");
+                return;
+            }
+
+            // SHOW LOADER
+            document.getElementById("overlay").style.display = "flex";
+            detectBtn.disabled = true;
+
+            const reader = new FileReader();
+
+            reader.onload = async function (e) {
+                img.src = e.target.result;
+
+                img.onload = async function () {
+
+                    canvas.classList.add("blur");
+
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+                    const formData = new FormData();
+                    formData.append("image", file);
+
+                    const response = await fetch("/predict", {
+                        method: "POST",
+                        body: formData
+                    });
+
+                    const data = await response.json();
+
+                    drawBoxes(data);
+
+                    // HIDE LOADER
+                    document.getElementById("overlay").style.display = "none";
+                    canvas.classList.remove("blur");
+                    detectBtn.disabled = false;
+                };
+            };
+
+            reader.readAsDataURL(file);
+        }
+
+        function drawBoxes(data) {
+
+            // always redraw original image first
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+            // ❌ NO DETECTIONS CASE
+            if (!data.predictions || data.predictions.length === 0) {
+
+                ctx.fillStyle = "rgba(0,0,0,0.6)";
+                ctx.fillRect(0, canvas.height / 2 - 35, canvas.width, 70);
+
+                ctx.fillStyle = "#ff4d4d";
+                ctx.font = "20px Arial";
+                ctx.textAlign = "center";
+
+                ctx.fillText(
+                    "❌ No Face Detected",
+                    canvas.width / 2,
+                    canvas.height / 2 - 5
+                );
+
+                ctx.font = "14px Arial";
+                ctx.fillStyle = "#38bdf8";
+
+                ctx.fillText(
+                    "Try another image (face not found)",
+                    canvas.width / 2,
+                    canvas.height / 2 + 20
+                );
+
+                ctx.textAlign = "start";
+                return;
+            }
+
+            // ✅ FACE FOUND CASE
+            ctx.lineWidth = 2;
+            ctx.font = "14px Arial";
+
+            data.predictions.forEach(p => {
+
+                const scaleX = canvas.width / img.width;
+                const scaleY = canvas.height / img.height;
+
+                const x = (p.x - p.width / 2) * scaleX;
+                const y = (p.y - p.height / 2) * scaleY;
+                const w = p.width * scaleX;
+                const h = p.height * scaleY;
+
+                // box
+                ctx.strokeStyle = "#00ff88";
+                ctx.strokeRect(x, y, w, h);
+
+                // label background
+                ctx.fillStyle = "rgba(0,0,0,0.6)";
+                ctx.fillRect(x, y - 18, 140, 18);
+
+                // text
+                ctx.fillStyle = "#00ff88";
+                ctx.fillText(
+                    `${p.class} ${(p.confidence * 100).toFixed(0)}%`,
+                    x + 5,
+                    y - 5
+                );
+            });
+        }
+        function clearAll() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            document.getElementById("imageInput").value = "";
+        }
+    </script>
+
+</body>
+
+</html>
